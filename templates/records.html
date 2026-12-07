@@ -1,17 +1,28 @@
 {% extends 'base.html' %}{% block title %}{{name}}{% endblock %}{% block content %}
 <div class="toolbar"><a class="button" href="/edit/{{name|urlencode}}?popup=1" onclick="return openEditor(event,this.href)">+ New record</a><a class="button secondary" href="/export/{{name|urlencode}}">Export CSV</a>
 <form method="post" action="/import/{{name|urlencode}}" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{csrf}}"><input type="file" accept=".csv" name="file" required><button class="secondary" onclick="return confirm('Import CSV records? A second import may create duplicate entries.')">Import CSV</button></form></div>
-{% if limited %}<form method="get" class="toolbar"><label>Show records <select name="view" onchange="this.form.submit()">
+{% if name=='Annual budgets' %}
+<form method="get" class="toolbar" id="budgetYearForm">
+  <label>Budget year
+    <select name="budget_year" onchange="this.form.submit()">
+      {% for y in budget_years %}<option value="{{y}}" {{'selected' if budget_year==y else ''}}>{{y}}</option>{% endfor %}
+    </select>
+  </label>
+  <input type="hidden" name="view" value="{{view}}">
+  <button class="secondary" type="submit">Show year</button>
+</form>
+{% endif %}
+{% if limited %}<form method="get" class="toolbar">{% if name=='Annual budgets' %}<input type="hidden" name="budget_year" value="{{budget_year}}">{% endif %}<label>Show records <select name="view" onchange="this.form.submit()">
 {% for v,l in [('50','Last 50'),('100','Last 100'),('1-month','1-month'),('2-months','2-months'),('3-months','3-months'),('year','Year (current)'),('All','All')] %}<option value="{{v}}" {{'selected' if view==v else ''}}>{{l}}</option>{% endfor %}
 </select></label><button class="secondary">Apply range</button></form>{% endif %}
 <form id="filterForm" method="get" class="card" style="padding:14px">
-<div class="toolbar"><label>Search column <select name="field"><option value="all">Any column</option>{% for col,label,typ in model %}<option value="{{col}}" {{'selected' if field==col else ''}}>{{label}}</option>{% endfor %}</select></label><label>Contains <input name="q" placeholder="Search text…" value="{{q}}"></label><button class="secondary">Apply filters</button><a class="button secondary" href="/records/{{name|urlencode}}">Clear all</a></div>
+<div class="toolbar"><label>Search column <select name="field"><option value="all">Any column</option>{% for col,label,typ in model %}<option value="{{col}}" {{'selected' if field==col else ''}}>{{label}}</option>{% endfor %}</select></label><label>Contains <input name="q" placeholder="Search text…" value="{{q}}"></label><button class="secondary">Apply filters</button><a class="button secondary" href="/records/{{name|urlencode}}{% if name=='Annual budgets' %}?budget_year={{budget_year}}{% endif %}">Clear all</a></div>
 <details style="display:block;position:relative"><summary><b>Column value filters</b> ({{filter_count}} selected) — expand to choose multiple values, like Excel</summary>
 <div class="grid-filters">
 {% for col,label,typ in model %}<div class="filter-panel"><strong>{{label}}</strong><input type="search" class="filter-search" placeholder="Find value…" oninput="filterChoices(this)">
 <div class="filter-values">{% for val in distinct[col] %}<label class="filter-choice"><input type="checkbox" name="cf_{{col}}" value="{{val}}" {{'checked' if val in selected_filters.get(col,[]) else ''}}><span>{{val if val else '(blank)'}}</span></label>{% else %}<span class="muted">No values</span>{% endfor %}</div></div>{% endfor %}
 </div><div class="toolbar"><button>Apply selected values</button></div></details>
-<input type="hidden" name="view" value="{{view}}"><input type="hidden" name="sort" value="{{sort}}"><input type="hidden" name="desc" value="{{desc}}">
+{% if name=='Annual budgets' %}<input type="hidden" name="budget_year" value="{{budget_year}}">{% endif %}<input type="hidden" name="view" value="{{view}}"><input type="hidden" name="sort" value="{{sort}}"><input type="hidden" name="desc" value="{{desc}}">
 </form>
 <form id="bulkForm" method="post" action="/delete-selected/{{name|urlencode}}" onsubmit="return doubleConfirmDelete(this)">
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="confirm_first" value=""><input type="hidden" name="confirm_second" value="">

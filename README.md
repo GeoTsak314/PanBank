@@ -1,10 +1,8 @@
-# PanBank Web v4.4.1
+# PanBank Web v4.4.3
 
 **Personal finance management · Python / FastAPI / SQLite · Single user**  
 **by:** G. Tsakalos  
-**Current stable Version 4 baseline:** v4.4.1
-
-> This is the consolidated README for the **entire PanBank Web 4.x series, starting at v4.0**. It describes the **current v4.4.1 behavior first** and then documents how the application evolved through every significant 4.x release. Where an earlier version introduced behavior that was later revised, the v4.4.1 specification takes precedence.
+**Current stable Version 4 baseline:** v4.4.3
 
 ## Contents
 
@@ -15,7 +13,7 @@
 5. [Ubuntu Server and private access](#ubuntu-server-and-private-access)
 6. [Database, configuration and backups](#database-configuration-and-backups)
 7. [Data entry, searching and reporting](#data-entry-searching-and-reporting)
-8. [Version history: v4.0–v4.4.1](#version-history-v40v441)
+8. [Version history: v4.0–v4.4.3](#version-history-v40v443)
 9. [Migration and upgrade notes](#migration-and-upgrade-notes)
 10. [Limitations and validation](#limitations-and-validation)
 
@@ -44,9 +42,11 @@ The database is **not** an online banking feed. Balances come from manually reco
 - **Course → Budget vs Actual:** annual income and expense plans compared with actual categorized records; one income summary card and one registered-expenses summary card, each with Planned, Actual, Difference; separate informational expense parent-category totals; sign-aware color coding.
 - **Investments:** asset register, Buy/Sell/Dividend/Income/Fee transactions, manual valuations, holdings/portfolio and FIFO reporting. Portfolio amounts are shown to two decimal places; units to six decimal places.
 - **Debt:** debts, indicative installment schedule, repayments, and **Paid by other** flag. Personal repayments affect Dashboard cash expenses; third-party repayments reduce debt without affecting personal cash flows. Payments reduce the oldest unpaid installment first.
+- **Annual budgets:** dedicated **Budget year** dropdown above the register controls; the selected year scopes the displayed budgets, searching, sorting, record-range choices and PDF export. The current year is selected by default, and years with existing budgets are available.
 - **Registers:** sorting; text search and Excel-style checkbox filters; record-range selector for five large registers; multi-row delete with two confirmations and one atomic transaction.
-- **Imports/exports:** semicolon CSV import/export for registers, SQLite backup, PDF export for supported reporting/register screens, and selected-database management.
+- **Imports/exports:** semicolon CSV import/export for registers, SQLite backup, PDF export for supported reporting/register screens with alternating light/white data-row shading, and selected-database management.
 - **Charts:** monthly income versus registered expenses, monthly unregistered expenses, closing balances, annual income versus expenses, expenses by parent category, and horizontal Budget vs Actual expenses.
+- **Quick record creation:** **New** dropdown beside **Log out** in the authenticated page header opens a popup for **New Expense**, **New Income**, **New Debt payment** or **New Investment transaction**; save closes the editor and refreshes the source page.
 - **Login:** local password-based session authentication. Windows launcher opens `/login`, which redirects already-authenticated users to the Dashboard.
 
 ## Financial calculation rules
@@ -141,6 +141,13 @@ Then open **`http://127.0.0.1:8765/login`**. Alternatively, double-click the inc
 
 **Important:** Stop the previous Python/Uvicorn process before replacing application files. The launcher can reuse an existing server, so copying new files alone may leave the old code running. The launcher maintains `panbank-launch.log` for diagnostics. If the browser shows *Internal Server Error*, check the traceback in that file or run `python panbank.py` in PowerShell.
 
+### In order to stop windows services:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8765 -State Listen |    Select-Object OwningProcess
+Stop-Process -Id xxxxx
+```
+
 ## Ubuntu Server and private access
 
 A basic first-time installation on Ubuntu:
@@ -160,7 +167,7 @@ python3 -m venv .venv
 The default service binds to **`127.0.0.1:8765`**. For testing from a different computer, use an SSH tunnel:
 
 ```bash
-ssh -L 8765:127.0.0.1:8765 youruser@your-server
+ssh -L 8765:127.0.0.1:8765 username@servername
 ```
 
 For private access from Windows, phone or tablet, prefer **Tailscale** with appropriate HTTPS/reverse-proxy configuration and host restrictions. Do **not** publicly forward port 8765 from the ISP router. Set `PANBANK_HTTPS=1` only when actually serving over HTTPS, otherwise the browser may refuse secure session cookies. For a persistent Ubuntu deployment, use a dedicated unprivileged systemd service account and protected directories; do not run the server as root.
@@ -197,19 +204,19 @@ Before upgrades, back up **both the SQLite database and `panbank_settings.json`*
 
 ### Search and display limits
 
-Income transactions, Expense transactions, Monthly snapshots, Investment transactions and Annual budgets have a selector with **Last 50 (default), Last 100, 1 month, 2 months, 3 months, Year, All**. Annual budget records are year-based rather than transaction-date based.
+Income transactions, Expense transactions, Monthly snapshots, Investment transactions and Annual budgets have a selector with **Last 50 (default), Last 100, 1 month, 2 months, 3 months, Year, All**. Annual budget records are year-based rather than transaction-date based. **Annual budgets** also has an independent **Budget year** dropdown (current year by default; existing budget years are included), so **Last 50**, **All**, searches, sorting, and PDF exports remain scoped to the selected year.
 
 Unfiltered browsing is limited at the database level to avoid unnecessarily loading every record. **Search text and column-value filters scan the full register**, not only the first 50 or 100 shown. Within an Excel-style filter, selected values are OR-ed in a column and AND-ed across columns. Clicking column headings sorts results. For older versions of the filtering engine, the distinct-values chooser scans up to 10,000 rows; be mindful of that limit when working with very large databases.
 
 ### Editing and deletion
 
-New/Edit opens a separate browser window, and saving refreshes the originating register and closes the editor window. Pop-up blockers may cause fallback to normal navigation. Multi-row deletion requires **two independent confirmations** and runs inside a single SQLite transaction; foreign-key constraints can stop the entire batch without partial deletion.
+New/Edit opens a separate browser window, and saving refreshes the originating register and closes the editor window. The header **New** dropdown provides four quick-create entries: Expense, Income, Debt payment, and Investment transaction. These use the same editor and save behavior as the corresponding registers; pop-up blockers may cause fallback to normal navigation. Multi-row deletion requires **two independent confirmations** and runs inside a single SQLite transaction; foreign-key constraints can stop the entire batch without partial deletion.
 
 ### Charts and PDF
 
-Six chart choices are available, including **horizontal Budget vs Actual expense bars** to improve label readability; related PDF reports use landscape orientation where appropriate. PDF export is available across supported pages except **Data & Backups** and **Database Management**. Register PDF output follows the chosen displayed register view (e.g. **Last 50** versus **All**).
+Six chart choices are available, including **horizontal Budget vs Actual expense bars** to improve label readability; related PDF reports use landscape orientation where appropriate. PDF export is available across supported pages except **Data & Backups** and **Database Management**. Register PDF output follows the chosen displayed register view (e.g. **Last 50** versus **All**). **Annual budgets PDFs respect the chosen budget year.** PDF tables use a separate header background and alternating **white / pale blue-gray** backgrounds on successive data rows for easier reading.
 
-## Version history: v4.0–v4.4.1
+## Version history: v4.0–v4.4.3
 
 This table tracks meaningful milestones; patch versions generally fix regressions introduced during rapid web migration. **Current behavior is described above.**
 
@@ -229,12 +236,14 @@ This table tracks meaningful milestones; patch versions generally fix regression
 | **v4.3.4** | Strengthened PDF table extraction for Income, Expense, Investment transactions, Annual budgets and other registers; restored Dashboard card labels in exported PDFs. Adopted as the stable PDF export baseline. |
 | **v4.4** | European date entry/display; Windows launcher `/login`; full-register searching despite Last 50/100; new/edit pop-up windows; year dropdowns; portfolio decimal formatting; horizontal Budget vs Actual chart; income/expense Course summary cards. Added/registered the `eurodate` Jinja filter (both `panbank.py` and templates must match). |
 | **v4.4.1** | Course UI refinement: displayed core equation, replaced six metric cards with two three-line cards, colored differences green when positive and red otherwise, and moved expense parent totals to a separate table. **No accounting formula change.** |
+| **v4.4.2** | Added a dedicated **Budget year** selector to Annual budgets, preserving year selection during filtering, sorting and PDF export. Added alternating pale blue-gray/white shading to PDF data rows. No financial formula or database-schema changes. |
+| **v4.4.3** | Added the global **New** header dropdown beside **Log out**, with popup shortcuts for Expense, Income, Debt payment and Investment transaction. Uses existing creation and save routes, with normal-page fallback if popups are blocked. UI-only; no schema or calculation changes. |
 
 ### Important historical changes to the accounting design
 
 1. **v4.0–v4.2:** Analytical allocations were developed and initially mixed into some Dashboard calculations.
 2. **v4.3–v4.3.1:** Dashboard was explicitly returned to **actual dated cash flows**, including personal debt repayments and investment cash flows, with a completed-month summary and separately computed averages.
-3. **v4.4–v4.4.1:** Mainly usability, date formatting and Course presentation changes; the actual-cash-flow Dashboard interpretation remains authoritative.
+3. **v4.4–v4.4.3:** Usability, date formatting, Course presentation, budget-year isolation, PDF readability, and global quick-creation shortcuts; the actual-cash-flow Dashboard interpretation remains authoritative.
 
 ## Migration and upgrade notes
 
@@ -259,4 +268,4 @@ Additive SQLite schema migrations may run on startup (for example, category allo
 
 ---
 
-**PanBank Web 4.4.1** is the current Version 4 baseline. Future 4.x patch releases should prioritize maintenance, reconciliation correctness, and data safety over altering the financial logic without explicit tests.
+**PanBank Web 4.4.3** is the current Version 4 baseline. Future 4.x patch releases should prioritize maintenance, reconciliation correctness, and data safety over altering the financial logic without explicit tests.

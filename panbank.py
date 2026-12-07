@@ -1,5 +1,5 @@
-# PanBank Web v4.4.1
-# single web entrypoint (desktop + mobile) - by G. Tsakalos
+# PanBank Web v4.4.3 — single web entrypoint (desktop + mobile)
+# Derived from PanBank by G. Tsakalos
 from __future__ import annotations
 import csv, io, os, secrets, sqlite3, json, tempfile, hashlib, hmac, argparse, getpass, stat, calendar
 from datetime import date, timedelta, datetime
@@ -75,7 +75,7 @@ def first_setup():
     print(f'Settings saved in {SETTINGS_FILE} (password stored as a salted hash).')
     print('On subsequent runs, use: python panbank.py')
 
-app=FastAPI(title='PanBank Web v4.4.1 by G.Tsakalos',docs_url=None,redoc_url=None,openapi_url=None)
+app=FastAPI(title='PanBank Web v4.4.3',docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(SessionMiddleware,secret_key=SECRET,same_site='strict',https_only=os.getenv('PANBANK_HTTPS','0')=='1',max_age=12*3600)
 if os.getenv('PANBANK_ALLOWED_HOSTS'):
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=[x.strip() for x in os.environ['PANBANK_ALLOWED_HOSTS'].split(',')])
@@ -392,7 +392,7 @@ def prepare_chart(s, year, chart):
     raise ValueError('Unknown chart type')
 
 @app.get('/records/{name}',response_class=HTMLResponse)
-def records(req:Request,name:str,q:str='',field:str='all',sort:str='',desc:int=1,view:str='50'):
+def records(req:Request,name:str,q:str='',field:str='all',sort:str='',desc:int=1,view:str='50',budget_year:int|None=None):
     require(req);table,model=model_name(name);s=store()
     try:
         columns=[col for col,_,_ in model]
@@ -401,6 +401,13 @@ def records(req:Request,name:str,q:str='',field:str='all',sort:str='',desc:int=1
         sort=sort if sort in safe_cols else ('tx_date' if 'tx_date' in safe_cols else 'snapshot_date' if 'snapshot_date' in safe_cols else 'name' if 'name' in safe_cols else 'id')
         limited={'Income register','Expense register','Monthly snapshots','Investment transactions','Annual budgets'}
         if name not in limited: view='All'
+        budget_years=[]
+        if name=='Annual budgets':
+            # Year is a primary scope, independent of the paging and search controls.
+            budget_years=sorted({date.today().year}|{int(r['year']) for r in s.query('SELECT DISTINCT year FROM budgets')},reverse=True)
+            if budget_year is None:budget_year=date.today().year
+            if budget_year not in budget_years:
+                raise HTTPException(400,'Unknown annual budget year')
         valid_views={'50','100','1-month','2-months','3-months','year','All'}
         if view not in valid_views:raise HTTPException(400,'Invalid view range')
         # Use SQL limits, not Python slicing of an already downloaded full table.
@@ -423,9 +430,14 @@ def records(req:Request,name:str,q:str='',field:str='all',sort:str='',desc:int=1
                     condition=' WHERE year>=? AND year<=?';args=[start.year,now.year]
                 else:
                     condition=f' WHERE {date_col}>=? AND {date_col}<=?';args=[start.isoformat(),now.isoformat()]
+        # In annual budgets, even All and filtered searches must respect the chosen year.
+        # A record limit is applied only after the year constraint.
+        if name=='Annual budgets':
+            condition=' WHERE year=?'
+            args=[budget_year]
         default_sort=date_col or 'id'
         if view in ('50','100') and not (q.strip() or any(req.query_params.getlist('cf_'+col) for col in columns)):
-            raw=s.query(f"SELECT id,{','.join(columns)} FROM {table} ORDER BY {default_sort} DESC,id DESC LIMIT ?",(int(view),))
+            raw=s.query(f"SELECT id,{','.join(columns)} FROM {table}{condition} ORDER BY {default_sort} DESC,id DESC LIMIT ?",tuple(args)+(int(view),))
             if sort!=default_sort or not desc:
                 # Preserve explicit sorting within the selected recent-record window.
                 raw=sorted(raw,key=lambda r:(r[sort] is None, r[sort]),reverse=bool(desc))
@@ -443,7 +455,7 @@ def records(req:Request,name:str,q:str='',field:str='all',sort:str='',desc:int=1
         visible=filter_records(all_rows,field,q,filters)
         root=next((group for group,sub in GROUPS.items() if name in sub),'Settings')
         return html(req,'records.html',name=name,table=table,model=model,rows=visible,q=q,field=field,sort=sort,desc=desc,
-            distinct=distinct,selected_filters=filters,filter_count=sum(len(v) for v in filters.values()),view=view,limited=name in limited,scanned_count=len(raw),search_all=bool(q.strip() or filters),
+            distinct=distinct,selected_filters=filters,filter_count=sum(len(v) for v in filters.values()),view=view,limited=name in limited,scanned_count=len(raw),search_all=bool(q.strip() or filters),budget_year=budget_year,budget_years=budget_years,
             **extras(s,root,name))
     finally:s.close()
 
@@ -781,7 +793,7 @@ def export_pdf(req:Request,target:str='/'):
         table_rows=[[str(label),eur(a[i]) if a[i] is not None else 'Missing snapshot']+([eur(b[i]) if b[i] is not None else 'Missing snapshot'] if b is not None else []) for i,label in enumerate(labels)]
         response=HTMLResponse('<h1>Financial chart: '+escape(which)+' ('+str(yr)+')</h1><table><tr>'+''.join('<th>'+escape(h)+'</th>' for h in table_head)+'</tr>'+''.join('<tr>'+''.join('<td>'+escape(x)+'</td>' for x in row)+'</tr>' for row in table_rows)+'</table>')
     elif path.startswith('/records/'):
-        response=records(view_req,record_name('/records/'),val('q',''),val('field','all'),val('sort',''),num('desc',1),val('view','50'))
+        response=records(view_req,record_name('/records/'),val('q',''),val('field','all'),val('sort',''),num('desc',1),val('view','50'),num('budget_year'))
     elif path.startswith('/details/'):
         response=details(view_req,path[len('/details/'):],num('year',date.today().year),num('month',1))
     elif path.startswith('/edit/'):
@@ -889,7 +901,11 @@ def export_pdf(req:Request,target:str='/'):
             width=landscape(A4)[0]-64
             widths=[width/max_cols]*max_cols
             table=LongTable(matrix,colWidths=widths,repeatRows=1,hAlign='LEFT')
-            table.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#dfe9f2')),
+            table.setStyle(TableStyle([
+                ('BACKGROUND',(0,0),(-1,0),colors.HexColor('#dfe9f2')),
+                # Alternate two subtle stripe colors for individual data rows.
+                # Exclude the dedicated header row from the zebra pattern.
+                ('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#edf3f8')]),
                 ('VALIGN',(0,0),(-1,-1),'TOP'),('LINEBELOW',(0,0),(-1,0),0.5,colors.gray),
                 ('BOTTOMPADDING',(0,0),(-1,-1),5),('TOPPADDING',(0,0),(-1,-1),5)]))
             elements.extend([table,Spacer(1,10)])

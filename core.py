@@ -1,5 +1,5 @@
-# PanBank Web v4.2 — Financial engine 
-# (adapted from PanBank v3.2.17 by G. Tsakalos)
+# PanBank Web v4.2 — Financial engine adapted from PanBank v3.2.17
+# Original app attribution: G. Tsakalos
 from __future__ import annotations
 import calendar, csv, json, os, re, sqlite3
 from datetime import date,datetime,timedelta
